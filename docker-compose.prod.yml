@@ -1,0 +1,50 @@
+services:
+  database:
+    image: pgvector/pgvector:pg16
+    container_name: neurodoc_db
+    ports:
+      - '${DB_PORT:-5432}:5432'
+    env_file:
+      - .env
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_HOST: ${POSTGRES_HOST}
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app-network
+  unstructured-api:
+    image: downloads.unstructured.io/unstructured-io/unstructured-api:latest
+    container_name: unstructured_api
+    ports:
+      - '8000:8000'
+    command: ['--port', '8000', '--host', '0.0.0.0']
+    networks:
+      - app-network
+  backend-prod:
+    build:
+      context: .
+      dockerfile: Dockerfile.prod
+    depends_on:
+      unstructured-api:
+        condition: service_started
+      database:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=production
+    volumes:
+      - ./src:/usr/src/app/src
+    ports:
+      - '${PORT:-8080}:8080'
+    networks:
+      - app-network
+networks:
+  app-network:
+    driver: bridge
